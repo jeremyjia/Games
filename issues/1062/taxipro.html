@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaxiPro 出租车调度模拟</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #111c2e;
+    --panel-2: #17243a;
+    --line: #24344d;
+    --text: #e2e8f0;
+    --muted: #8aa0bd;
+    --accent: #38bdf8;
+    --yellow: #facc15;
+    --green: #4ade80;
+    --red: #f87171;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 15% 10%, #16324f 0%, transparent 42%),
+      radial-gradient(circle at 85% 90%, #2a1f4d 0%, transparent 42%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 22px 14px 36px;
+  }
+
+  header { text-align: center; margin-bottom: 16px; }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(1.4rem, 3vw, 2rem);
+    letter-spacing: 1px;
+    background: linear-gradient(90deg, var(--accent), var(--yellow));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .subtitle { margin-top: 6px; color: var(--muted); font-size: .86rem; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+    width: min(1260px, 100%);
+  }
+
+  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+
+  .canvas-wrap {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 10px;
+    box-shadow: 0 22px 55px rgba(0,0,0,.5);
+  }
+
+  canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: #0a101c; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 22px 55px rgba(0,0,0,.4);
+  }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .stat {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 9px 11px;
+  }
+
+  .stat .label { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .5px; }
+  .stat .value { font-size: 1.25rem; font-weight: 700; margin-top: 2px; color: var(--accent); }
+
+  .section-title {
+    color: var(--muted);
+    font-size: .7rem;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    margin: 2px 0 4px;
+  }
+
+  .list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; padding-right: 2px; }
+
+  .item {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 7px 9px;
+    font-size: .78rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+  .badge {
+    font-size: .66rem;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+
+  .settings {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: .8rem;
+  }
+
+  .setting-row label { color: var(--muted); }
+
+  .setting-row input[type="number"] {
+    width: 74px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid #3b4a63;
+    background: #0f1a2c;
+    color: var(--text);
+    font-size: .85rem;
+    outline: none;
+  }
+
+  .setting-row input[type="number"]:focus { border-color: var(--accent); }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  button {
+    flex: 1; min-width: 88px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid #475569;
+    background: #334155;
+    color: var(--text);
+    font-size: .86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .08s ease, background .2s ease;
+  }
+
+  button:hover { background: #3f4f68; }
+  button:active { transform: scale(.97); }
+  button.primary { background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: transparent; }
+  button.primary:hover { filter: brightness(1.1); }
+
+  .legend { display: flex; flex-direction: column; gap: 5px; font-size: .76rem; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+  footer { margin-top: 20px; color: #64748b; font-size: .75rem; text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TaxiPro · 真实出租车调度模拟</h1>
+  <div class="subtitle">行人随机行走 · 叫车亮黄灯 · 呼叫中心派单 · 出租车状态机 · BFS 寻路</div>
+</header>
+
+<div class="layout">
+  <div class="canvas-wrap">
+    <canvas id="game" width="960" height="600"></canvas>
+  </div>
+
+  <aside class="panel">
+    <div class="stats">
+      <div class="stat">
+        <div class="label">完成订单</div>
+        <div class="value" id="completed">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">等待订单</div>
+        <div class="value" id="pending">0</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">设置</div>
+      <div class="settings">
+        <div class="setting-row">
+          <label for="taxiInput">出租车数量</label>
+          <input id="taxiInput" type="number" min="0" max="20" value="4">
+        </div>
+        <div class="setting-row">
+          <label for="pedInput">行人数量</label>
+          <input id="pedInput" type="number" min="0" max="40" value="10">
+        </div>
+        <button class="primary" id="btnApply">应用设置</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">出租车状态</div>
+      <div class="list" id="taxiList"></div>
+    </div>
+
+    <div>
+      <div class="section-title">呼叫中心订单</div>
+      <div class="list" id="orderList"></div>
+    </div>
+
+    <div class="controls">
+      <button class="primary" id="btnPause">暂停</button>
+      <button id="btnReset">重置</button>
+    </div>
+
+    <div class="legend">
+      <span><i style="background:#4ade80"></i> 空载巡游</span>
+      <span><i style="background:#facc15"></i> 接单中</span>
+      <span><i style="background:#f87171"></i> 载客中</span>
+      <span><i style="background:#94a3b8"></i> 行人</span>
+      <span><i style="background:#475569"></i> 路障</span>
+    </div>
+  </aside>
+</div>
+
+<footer>TaxiPro · 单文件 HTML · 可直接部署到 GitHub Pages</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  // ===================== 配置 =====================
+  const COLS = 40;
+  const ROWS = 25;
+  const CELL = 24;
+  const OBSTACLE_COUNT = 110;
+
+  const TAXI_STATE = {
+    IDLE: "IDLE",
+    PICKING: "PICKING",
+    BUSY: "BUSY",
+  };
+
+  const STATE_LABEL = {
+    IDLE: "空载",
+    PICKING: "接单中",
+    BUSY: "载客中",
+  };
+
+  const STATE_COLOR = {
+    IDLE: "#4ade80",
+    PICKING: "#facc15",
+    BUSY: "#f87171",
+  };
+
+  const MOVE_INTERVAL = {
+    IDLE: 900,
+    PICKING: 420,
+    BUSY: 300,
+  };
+
+  const DIRS = [
+    { x: 0, y: -1 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+    { x: 1, y: 0 },
+  ];
+
+  // 行人叫车冷却范围（毫秒）：明显降低叫车频率
+  const CALL_COOLDOWN_MIN = 18000;
+  const CALL_COOLDOWN_MAX = 40000;
+
+  // ===================== 基础 =====================
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const completedEl = document.getElementById("completed");
+  const pendingEl = document.getElementById("pending");
+  const taxiListEl = document.getElementById("taxiList");
+  const orderListEl = document.getElementById("orderList");
+  const btnPause = document.getElementById("btnPause");
+  const btnReset = document.getElementById("btnReset");
+  const taxiInput = document.getElementById("taxiInput");
+  const pedInput = document.getElementById("pedInput");
+  const btnApply = document.getElementById("btnApply");
+
+  canvas.width = COLS * CELL;
+  canvas.height = ROWS * CELL;
+
+  const rand = (n) => Math.floor(Math.random() * n);
+  const key = (x, y) => y * COLS + x;
+
+  // ===================== 全局状态 =====================
+  let grid;
+  let taxis;
+  let pedestrians;
+  let dispatchCenter;
+  let completedCount;
+  let paused;
+  let lastTime;
+  let nextPedestrianId;
+  let nextTaxiId;
+
+  // ===================== 呼叫中心 =====================
+  class DispatchCenter {
+    constructor() {
+      this.orders = [];
+      this.orderSeq = 1;
+    }
+
+    createOrder(pedestrian) {
+      const order = {
+        id: this.orderSeq++,
+        pedestrianId: pedestrian.id,
+        fromX: pedestrian.x,
+        fromY: pedestrian.y,
+        toX: pedestrian.destX,
+        toY: pedestrian.destY,
+        status: "PENDING",
+        taxiId: null,
+      };
+      this.orders.push(order);
+      pedestrian.orderId = order.id;
+      pedestrian.state = "WAITING";
+      return order;
+    }
+
+    dispatch(taxis) {
+      for (const order of this.orders) {
+        if (order.status !== "PENDING") continue;
+
+        let bestTaxi = null;
+        let bestDist = Infinity;
+
+        for (const taxi of taxis) {
+          if (taxi.state !== TAXI_STATE.IDLE) continue;
+          const d = Math.abs(taxi.x - order.fromX) + Math.abs(taxi.y - order.fromY);
+          if (d < bestDist) {
+            bestDist = d;
+            bestTaxi = taxi;
+          }
+        }
+
+        if (bestTaxi) {
+          order.status = "ASSIGNED";
+          order.taxiId = bestTaxi.id;
+          bestTaxi.assignOrder(order);
+        }
+      }
+    }
+
+    completeOrder(orderId) {
+      const idx = this.orders.findIndex((o) => o.id === orderId);
+      if (idx >= 0) this.orders.splice(idx, 1);
+    }
+
+    pendingOrders() {
+      return this.orders.filter((o) => o.status === "PENDING");
+    }
+
+    activeOrders() {
+      return this.orders;
+    }
+  }
+
+  // ===================== 行人 =====================
+  class Pedestrian {
+    constructor() {
+      const pos = randomFreeCell();
+      this.id = nextPedestrianId++;
+      this.x = pos.x;
+      this.y = pos.y;
+
+      const dest = randomFreeCell();
+      this.destX = dest.x;
+      this.destY = dest.y;
+
+      this.state = "WALKING";
+      this.orderId = null;
+      this.moveTimer = 0;
+      this.moveInterval = 700 + rand(700);
+      this.callTimer = 0;
+      // 初始冷却随机化，避免同一时刻集体叫车
+      this.callCooldown = CALL_COOLDOWN_MIN + rand(CALL_COOLDOWN_MAX - CALL_COOLDOWN_MIN);
+      this.pulse = Math.random() * Math.PI * 2;
+    }
+
+    update(dt) {
+      this.pulse += dt * 0.004;
+
+      if (this.state === "WALKING") {
+        this.moveTimer += dt;
+        if (this.moveTimer >= this.moveInterval) {
+          this.moveTimer = 0;
+          this.randomWalk();
+        }
+
+        this.callCooldown -= dt;
+        if (this.callCooldown <= 0) {
+          this.callCooldown = CALL_COOLDOWN_MIN + rand(CALL_COOLDOWN_MAX - CALL_COOLDOWN_MIN);
+          this.startCalling();
+        }
+      } else if (this.state === "CALLING") {
+        this.callTimer -= dt;
+        if (this.callTimer <= 0) {
+          const dest = randomFreeCell();
+          this.destX = dest.x;
+          this.destY = dest.y;
+          dispatchCenter.createOrder(this);
+        }
+      }
+    }
+
+    randomWalk() {
+      const dir = DIRS[rand(4)];
+      const nx = this.x + dir.x;
+      const ny = this.y + dir.y;
+      if (isWalkable(nx, ny)) {
+        this.x = nx;
+        this.y = ny;
+      }
+    }
+
+    startCalling() {
+      this.state = "CALLING";
+      this.callTimer = 1200;
+    }
+  }
+
+  // ===================== 出租车 =====================
+  class Taxi {
+    constructor(id) {
+      const pos = randomFreeCell();
+      this.id = id;
+      this.name = "T" + (id + 1);
+      this.x = pos.x;
+      this.y = pos.y;
+      this.state = TAXI_STATE.IDLE;
+      this.order = null;
+      this.path = [];
+      this.pathIndex = 0;
+      this.passengerId = null;
+      this.score = 0;
+      this.completed = 0;
+      this.moveTimer = 0;
+      this.wanderDir = DIRS[rand(4)];
+    }
+
+    assignOrder(order) {
+      this.order = order;
+      this.state = TAXI_STATE.PICKING;
+      this.planPath(order.fromX, order.fromY);
+      this.moveTimer = 0;
+    }
+
+    planPath(tx, ty) {
+      this.path = bfsPath(this.x, this.y, tx, ty);
+      this.pathIndex = 1;
+    }
+
+    update(dt) {
+      const interval = MOVE_INTERVAL[this.state];
+      this.moveTimer += dt;
+      if (this.moveTimer < interval) return;
+      this.moveTimer = 0;
+
+      if (this.state === TAXI_STATE.IDLE) {
+        this.randomWalk();
+        return;
+      }
+
+      if (this.path.length > 0 && this.pathIndex < this.path.length) {
+        const next = this.path[this.pathIndex];
+        this.x = next.x;
+        this.y = next.y;
+        this.pathIndex++;
+      }
+
+      if (this.state === TAXI_STATE.PICKING) {
+        const p = pedestrians.find((p) => p.id === this.order.pedestrianId);
+        if (p && this.x === p.x && this.y === p.y) {
+          p.state = "RIDING";
+          this.passengerId = p.id;
+          this.state = TAXI_STATE.BUSY;
+          this.planPath(this.order.toX, this.order.toY);
+        }
+      }
+
+      if (this.state === TAXI_STATE.BUSY) {
+        if (this.x === this.order.toX && this.y === this.order.toY) {
+          const p = pedestrians.find((p) => p.id === this.passengerId);
+          if (p) {
+            p.x = this.order.toX;
+            p.y = this.order.toY;
+            p.orderId = null;
+            p.state = "WALKING";
+            p.callCooldown = CALL_COOLDOWN_MIN + rand(CALL_COOLDOWN_MAX - CALL_COOLDOWN_MIN);
+
+            const dest = randomFreeCell();
+            p.destX = dest.x;
+            p.destY = dest.y;
+          }
+
+          dispatchCenter.completeOrder(this.order.id);
+          this.completed++;
+          this.score += 100;
+          completedCount++;
+
+          this.order = null;
+          this.passengerId = null;
+          this.state = TAXI_STATE.IDLE;
+          this.path = [];
+          this.pathIndex = 0;
+          this.moveTimer = 0;
+        }
+      }
+    }
+
+    randomWalk() {
+      if (rand(4) === 0) this.wanderDir = DIRS[rand(4)];
+
+      let nx = this.x + this.wanderDir.x;
+      let ny = this.y + this.wanderDir.y;
+
+      if (!isWalkable(nx, ny)) {
+        this.wanderDir = DIRS[rand(4)];
+        nx = this.x + this.wanderDir.x;
+        ny = this.y + this.wanderDir.y;
+      }
+
+      if (isWalkable(nx, ny)) {
+        this.x = nx;
+        this.y = ny;
+      }
+    }
+  }
+
+  // ===================== 地图 =====================
+  function isWalkable(x, y) {
+    if (x <= 0 || x >= COLS - 1 || y <= 0 || y >= ROWS - 1) return false;
+    return grid[key(x, y)] === 0;
+  }
+
+  function randomFreeCell() {
+    for (let i = 0; i < 1000; i++) {
+      const x = 1 + rand(COLS - 2);
+      const y = 1 + rand(ROWS - 2);
+      if (grid[key(x, y)] === 0) return { x, y };
+    }
+    return { x: 1, y: 1 };
+  }
+
+  // ===================== BFS =====================
+  function bfsPath(sx, sy, tx, ty) {
+    if (sx === tx && sy === ty) return [{ x: sx, y: sy }];
+
+    const prev = new Int32Array(COLS * ROWS).fill(-1);
+    const visited = new Uint8Array(COLS * ROWS);
+    const queue = new Int32Array(COLS * ROWS);
+    let head = 0, tail = 0;
+
+    const startKey = key(sx, sy);
+    const targetKey = key(tx, ty);
+
+    queue[tail++] = startKey;
+    visited[startKey] = 1;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      if (cur === targetKey) break;
+
+      const cx = cur % COLS;
+      const cy = (cur / COLS) | 0;
+
+      for (const d of DIRS) {
+        const nx = cx + d.x;
+        const ny = cy + d.y;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        const nk = key(nx, ny);
+        if (visited[nk] || grid[nk] === 1) continue;
+
+        visited[nk] = 1;
+        prev[nk] = cur;
+        queue[tail++] = nk;
+      }
+    }
+
+    if (!visited[targetKey]) return [];
+
+    const path = [];
+    let cur = targetKey;
+    while (cur !== -1) {
+      path.push({ x: cur % COLS, y: (cur / COLS) | 0 });
+      if (cur === startKey) break;
+      cur = prev[cur];
+    }
+    path.reverse();
+    return path;
+  }
+
+  // ===================== 初始化 =====================
+  function initGame() {
+    grid = new Uint8Array(COLS * ROWS);
+
+    for (let x = 0; x < COLS; x++) {
+      grid[key(x, 0)] = 1;
+      grid[key(x, ROWS - 1)] = 1;
+    }
+    for (let y = 0; y < ROWS; y++) {
+      grid[key(0, y)] = 1;
+      grid[key(COLS - 1, y)] = 1;
+    }
+
+    let placed = 0;
+    while (placed < OBSTACLE_COUNT) {
+      const x = 1 + rand(COLS - 2);
+      const y = 1 + rand(ROWS - 2);
+      const k = key(x, y);
+      if (grid[k] === 0) {
+        grid[k] = 1;
+        placed++;
+      }
+    }
+
+    completedCount = 0;
+    paused = false;
+    nextPedestrianId = 1;
+    nextTaxiId = 1;
+    dispatchCenter = new DispatchCenter();
+
+    taxis = [];
+    pedestrians = [];
+
+    const taxiCount = clamp(parseInt(taxiInput.value, 10) || 4, 0, 20);
+    const pedCount = clamp(parseInt(pedInput.value, 10) || 10, 0, 40);
+
+    for (let i = 0; i < taxiCount; i++) {
+      const t = new Taxi(nextTaxiId - 1);
+      nextTaxiId++;
+      taxis.push(t);
+    }
+
+    for (let i = 0; i < pedCount; i++) pedestrians.push(new Pedestrian());
+
+    updateUI();
+    render();
+  }
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  // ===================== 应用设置 =====================
+  function applySettings() {
+    const targetTaxiCount = clamp(parseInt(taxiInput.value, 10) || 0, 0, 20);
+    const targetPedCount = clamp(parseInt(pedInput.value, 10) || 0, 0, 40);
+
+    // 增加出租车
+    while (taxis.length < targetTaxiCount) {
+      const t = new Taxi(nextTaxiId - 1);
+      nextTaxiId++;
+      taxis.push(t);
+    }
+
+    // 减少出租车：优先删除空载的
+    while (taxis.length > targetTaxiCount) {
+      let idx = taxis.findIndex((t) => t.state === TAXI_STATE.IDLE);
+      if (idx === -1) idx = taxis.length - 1;
+
+      const removed = taxis[idx];
+      if (removed.order) {
+        dispatchCenter.completeOrder(removed.order.id);
+      }
+      taxis.splice(idx, 1);
+    }
+
+    // 增加行人
+    while (pedestrians.length < targetPedCount) {
+      pedestrians.push(new Pedestrian());
+    }
+
+    // 减少行人：优先删除 WALKING 的
+    while (pedestrians.length > targetPedCount) {
+      let idx = pedestrians.findIndex((p) => p.state === "WALKING");
+      if (idx === -1) idx = pedestrians.findIndex((p) => p.state === "WAITING" || p.state === "CALLING");
+      if (idx === -1) idx = pedestrians.length - 1;
+
+      const removed = pedestrians[idx];
+      if (removed.orderId != null) {
+        dispatchCenter.completeOrder(removed.orderId);
+      }
+      pedestrians.splice(idx, 1);
+    }
+
+    updateUI();
+  }
+
+  // ===================== 更新 =====================
+  function update(dt) {
+    if (paused) return;
+
+    for (const p of pedestrians) p.update(dt);
+
+    dispatchCenter.dispatch(taxis);
+
+    for (const taxi of taxis) taxi.update(dt);
+
+    updateUI();
+  }
+
+  // ===================== 渲染 =====================
+  function render() {
+    ctx.fillStyle = "#0a101c";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "rgba(148,163,184,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= COLS; x++) {
+      ctx.beginPath();
+      ctx.moveTo(x * CELL, 0);
+      ctx.lineTo(x * CELL, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= ROWS; y++) {
+      ctx.beginPath();
+      ctx.moveTo(0, y * CELL);
+      ctx.lineTo(canvas.width, y * CELL);
+      ctx.stroke();
+    }
+
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (grid[key(x, y)] === 1) drawObstacle(x, y);
+      }
+    }
+
+    for (const taxi of taxis) {
+      if (taxi.path.length > 0 && taxi.pathIndex < taxi.path.length) {
+        ctx.strokeStyle = taxi.state === TAXI_STATE.BUSY
+          ? "rgba(248,113,113,0.65)"
+          : "rgba(250,204,21,0.6)";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        const start = taxi.path[taxi.pathIndex - 1] || taxi.path[0];
+        ctx.moveTo(start.x * CELL + CELL / 2, start.y * CELL + CELL / 2);
+        for (let i = taxi.pathIndex; i < taxi.path.length; i++) {
+          const p = taxi.path[i];
+          ctx.lineTo(p.x * CELL + CELL / 2, p.y * CELL + CELL / 2);
+        }
+        ctx.stroke();
+      }
+    }
+
+    for (const p of pedestrians) {
+      if (p.state === "RIDING") continue;
+      drawPedestrian(p);
+    }
+
+    for (const taxi of taxis) drawTaxi(taxi);
+  }
+
+  function drawObstacle(x, y) {
+    const px = x * CELL;
+    const py = y * CELL;
+    ctx.fillStyle = "#334155";
+    roundRect(px + 2, py + 2, CELL - 4, CELL - 4, 4);
+    ctx.fill();
+    ctx.fillStyle = "rgba(148,163,184,0.3)";
+    ctx.fillRect(px + 5, py + 6, CELL - 10, 2);
+    ctx.fillRect(px + 5, py + CELL - 9, CELL - 10, 2);
+  }
+
+  function drawPedestrian(p) {
+    const cx = p.x * CELL + CELL / 2;
+    const cy = p.y * CELL + CELL / 2;
+    const r = CELL * 0.28;
+    const calling = p.state === "CALLING";
+    const waiting = p.state === "WAITING";
+
+    if (calling || waiting) {
+      const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, CELL * 1.1);
+      glow.addColorStop(0, calling ? "rgba(250,204,21,0.85)" : "rgba(250,204,21,0.45)");
+      glow.addColorStop(1, "rgba(250,204,21,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, CELL * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = calling ? "#facc15" : waiting ? "#fde68a" : "#94a3b8";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(cx, cy - r * 0.15, r * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (calling) {
+      const alpha = 0.5 + 0.5 * Math.sin(p.pulse * 3);
+      ctx.strokeStyle = `rgba(250,204,21,${alpha})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawTaxi(taxi) {
+    const cx = taxi.x * CELL + CELL / 2;
+    const cy = taxi.y * CELL + CELL / 2;
+    const size = CELL * 0.7;
+    const color = STATE_COLOR[taxi.state];
+
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, size);
+    glow.addColorStop(0, hexToRgba(color, 0.5));
+    glow.addColorStop(1, hexToRgba(color, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = color;
+    roundRect(cx - size / 2, cy - size / 2, size, size, 6);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(15,23,42,0.72)";
+    roundRect(cx - size / 2 + 4, cy - size / 2 + 4, size - 8, size * 0.4, 3);
+    ctx.fill();
+
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath();
+    ctx.arc(cx - size * 0.22, cy + size * 0.28, 2.2, 0, Math.PI * 2);
+    ctx.arc(cx + size * 0.22, cy + size * 0.28, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 9px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(taxi.name, cx, cy + size * 0.05);
+
+    if (taxi.state === TAXI_STATE.BUSY) {
+      ctx.fillStyle = "#fde68a";
+      ctx.beginPath();
+      ctx.arc(cx, cy - size * 0.05, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function hexToRgba(hex, alpha) {
+    const h = hex.replace("#", "");
+    const r = parseInt(h.substring(0, 2), 16);
+    const g = parseInt(h.substring(2, 4), 16);
+    const b = parseInt(h.substring(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  // ===================== UI =====================
+  function updateUI() {
+    completedEl.textContent = completedCount;
+    pendingEl.textContent = dispatchCenter.pendingOrders().length;
+
+    taxiListEl.innerHTML = "";
+    for (const taxi of taxis) {
+      const item = document.createElement("div");
+      item.className = "item";
+      item.innerHTML = `
+        <span><span class="dot" style="background:${STATE_COLOR[taxi.state]}"></span>${taxi.name}</span>
+        <span class="badge" style="color:${STATE_COLOR[taxi.state]}">${STATE_LABEL[taxi.state]}</span>
+      `;
+      taxiListEl.appendChild(item);
+    }
+
+    orderListEl.innerHTML = "";
+    const active = dispatchCenter.activeOrders();
+    if (active.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "item";
+      empty.textContent = "暂无订单";
+      orderListEl.appendChild(empty);
+    } else {
+      for (const o of active) {
+        const item = document.createElement("div");
+        item.className = "item";
+        const taxiName = o.taxiId != null ? (taxis.find((t) => t.id === o.taxiId) || { name: "已删除" }).name : "待派";
+        item.innerHTML = `
+          <span>#${o.id} (${o.fromX},${o.fromY})→(${o.toX},${o.toY})</span>
+          <span class="badge" style="color:${o.status === "PENDING" ? "#facc15" : "#f87171"}">
+            ${o.status === "PENDING" ? "等待派单" : taxiName}
+          </span>
+        `;
+        orderListEl.appendChild(item);
+      }
+    }
+  }
+
+  // ===================== 主循环 =====================
+  function loop(now) {
+    const dt = Math.min(now - lastTime, 100);
+    lastTime = now;
+
+    update(dt);
+    render();
+
+    requestAnimationFrame(loop);
+  }
+
+  // ===================== 事件 =====================
+  btnPause.addEventListener("click", () => {
+    paused = !paused;
+    btnPause.textContent = paused ? "继续" : "暂停";
+  });
+
+  btnReset.addEventListener("click", () => {
+    initGame();
+    btnPause.textContent = "暂停";
+  });
+
+  btnApply.addEventListener("click", () => {
+    applySettings();
+  });
+
+  // ===================== 启动 =====================
+  initGame();
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
