@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f1115;
+    color: #e6e6e6;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #sidebar {
+    width: 280px;
+    background: #161a22;
+    border-right: 1px solid #262b36;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  #sidebar h1 {
+    font-size: 16px;
+    padding: 16px;
+    border-bottom: 1px solid #262b36;
+    color: #9aa4b2;
+    letter-spacing: 1px;
+  }
+  #plugin-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .plugin-card {
+    padding: 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-bottom: 6px;
+    transition: background 0.15s;
+    border: 1px solid transparent;
+  }
+  .plugin-card:hover { background: #1e2430; }
+  .plugin-card.active {
+    background: #1e2430;
+    border-color: #3b82f6;
+  }
+  .plugin-card .name {
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .plugin-card .desc {
+    font-size: 12px;
+    color: #7a8494;
+    margin-top: 4px;
+  }
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  #toolbar {
+    height: 48px;
+    background: #161a22;
+    border-bottom: 1px solid #262b36;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  #toolbar .title { font-size: 14px; color: #9aa4b2; flex: 1; }
+  #toolbar button {
+    background: #1e2430;
+    color: #e6e6e6;
+    border: 1px solid #2c3444;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  #toolbar button:hover { background: #262e3d; }
+  #frame-wrap {
+    flex: 1;
+    position: relative;
+    background: #0b0d11;
+  }
+  #plugin-frame {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+  }
+  #empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #4a5262;
+    font-size: 14px;
+  }
+  #status {
+    font-size: 12px;
+    color: #7a8494;
+    padding: 8px 16px;
+    border-top: 1px solid #262b36;
+  }
+</style>
+</head>
+<body>
+
+<aside id="sidebar">
+  <h1>插件管理器</h1>
+  <div id="plugin-list"></div>
+  <div id="status">加载中…</div>
+</aside>
+
+<main id="main">
+  <div id="toolbar">
+    <span class="title" id="current-title">未选择插件</span>
+    <button onclick="reloadPlugins()">刷新清单</button>
+    <button onclick="openInNewTab()">新标签打开</button>
+  </div>
+  <div id="frame-wrap">
+    <div id="empty">从左侧选择一个插件</div>
+    <iframe id="plugin-frame"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            referrerpolicy="no-referrer"></iframe>
+  </div>
+</main>
+
+<script>
+// ====== 配置区：已按 jeremyjia/Games Issue #1251 填好 ======
+const OWNER = 'jeremyjia';
+const REPO  = 'Games';
+const ISSUE_NUMBER = 1251;
+
+// ====== 状态 ======
+let plugins = [];
+let activeId = null;
+
+// ====== 拉取 Issue 评论并解析 ======
+async function fetchPlugins() {
+  const api = `https://api.github.com/repos/${OWNER}/${REPO}/issues/${ISSUE_NUMBER}/comments?per_page=100`;
+  const res = await fetch(api, {
+    headers: { 'Accept': 'application/vnd.github+json' }
+  });
+  if (!res.ok) throw new Error(`GitHub API ${res.status}`);
+  const comments = await res.json();
+
+  const parsed = [];
+  for (const c of comments) {
+    const body = c.body || '';
+    // 提取 ```json ... ``` 代码块
+    const m = body.match(/```json\s*([\s\S]*?)```/i);
+    const raw = m ? m[1] : body; // 没写代码块就尝试直接解析整条评论
+    try {
+      const obj = JSON.parse(raw.trim());
+      if (obj && obj.url && obj.name) parsed.push(obj);
+    } catch (e) {
+      // 解析失败的评论静默跳过
+      console.warn('跳过无法解析的评论', c.id);
+    }
+  }
+  return parsed;
+}
+
+async function reloadPlugins() {
+  setStatus('加载中…');
+  try {
+    plugins = await fetchPlugins();
+    renderList();
+    setStatus(`已加载 ${plugins.length} 个插件`);
+    // 如果之前选中的插件还在，保持选中
+    if (activeId && plugins.find(p => p.id === activeId)) {
+      loadPlugin(activeId);
+    }
+  } catch (err) {
+    setStatus('加载失败：' + err.message);
+    console.error(err);
+  }
+}
+
+function setStatus(t) {
+  document.getElementById('status').textContent = t;
+}
+
+function renderList() {
+  const list = document.getElementById('plugin-list');
+  if (!plugins.length) {
+    list.innerHTML = '<div style="padding:16px;color:#7a8494;font-size:13px;">没有可用插件</div>';
+    return;
+  }
+  list.innerHTML = plugins.map(p => `
+    <div class="plugin-card ${p.id === activeId ? 'active' : ''}"
+         data-id="${escapeHtml(p.id)}"
+         onclick="loadPlugin('${escapeHtml(p.id)}')">
+      <div class="name"><span>${p.icon || '🔌'}</span>${escapeHtml(p.name)}</div>
+      <div class="desc">${escapeHtml(p.description || '')}</div>
+    </div>
+  `).join('');
+}
+
+function loadPlugin(id) {
+  const p = plugins.find(x => x.id === id);
+  if (!p) return;
+  activeId = id;
+
+  const frame = document.getElementById('plugin-frame');
+  const empty = document.getElementById('empty');
+  empty.style.display = 'none';
+  frame.style.display = 'block';
+  frame.src = p.url;
+
+  document.getElementById('current-title').textContent = p.name;
+
+  // 高亮
+  document.querySelectorAll('.plugin-card').forEach(el => {
+    el.classList.toggle('active', el.dataset.id === id);
+  });
+}
+
+function openInNewTab() {
+  const p = plugins.find(x => x.id === activeId);
+  if (p) window.open(p.url, '_blank');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+reloadPlugins();
+</script>
+</body>
+</html>
