@@ -2,18 +2,24 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>插件管理器 · Dashboard</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
+  html, body {
+    height: 100%;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background: #0f1115;
     color: #e6e6e6;
-    display: flex;
-    height: 100vh;
     overflow: hidden;
   }
+  body {
+    display: flex;
+    flex-direction: row;   /* 桌面：左右 */
+    height: 100dvh;        /* 移动端动态视口高度，避免地址栏遮挡 */
+  }
+
+  /* ===== 侧栏（桌面）===== */
   #sidebar {
     width: 280px;
     background: #161a22;
@@ -28,6 +34,7 @@
     border-bottom: 1px solid #262b36;
     color: #9aa4b2;
     letter-spacing: 1px;
+    white-space: nowrap;
   }
   #plugin-list {
     flex: 1;
@@ -59,11 +66,23 @@
     color: #7a8494;
     margin-top: 4px;
   }
+  #status {
+    font-size: 12px;
+    color: #7a8494;
+    padding: 8px 16px;
+    border-top: 1px solid #262b36;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ===== 主区域 ===== */
   #main {
     flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
   }
   #toolbar {
     height: 48px;
@@ -75,7 +94,14 @@
     gap: 12px;
     flex-shrink: 0;
   }
-  #toolbar .title { font-size: 14px; color: #9aa4b2; flex: 1; }
+  #toolbar .title {
+    font-size: 14px;
+    color: #9aa4b2;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   #toolbar button {
     background: #1e2430;
     color: #e6e6e6;
@@ -84,12 +110,15 @@
     border-radius: 6px;
     cursor: pointer;
     font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   #toolbar button:hover { background: #262e3d; }
   #frame-wrap {
     flex: 1;
     position: relative;
     background: #0b0d11;
+    min-height: 0;
   }
   #plugin-frame {
     width: 100%;
@@ -105,12 +134,62 @@
     justify-content: center;
     color: #4a5262;
     font-size: 14px;
+    padding: 16px;
+    text-align: center;
   }
-  #status {
-    font-size: 12px;
-    color: #7a8494;
-    padding: 8px 16px;
-    border-top: 1px solid #262b36;
+
+  /* ===== 手机端：上下布局 ===== */
+  @media (max-width: 768px) {
+    body {
+      flex-direction: column;
+    }
+    #sidebar {
+      width: 100%;
+      height: auto;
+      border-right: none;
+      border-bottom: 1px solid #262b36;
+      flex-shrink: 0;
+    }
+    #sidebar h1 {
+      padding: 10px 12px;
+      font-size: 14px;
+      border-bottom: none;
+    }
+    /* 插件列表变成横向滚动条 */
+    #plugin-list {
+      display: flex;
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 8px;
+      gap: 8px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .plugin-card {
+      flex: 0 0 auto;
+      width: 140px;
+      margin-bottom: 0;
+      padding: 10px;
+      background: #1e2430;
+    }
+    .plugin-card .desc {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #status {
+      display: none;  /* 手机上省空间 */
+    }
+    #toolbar {
+      height: 44px;
+      padding: 0 12px;
+      gap: 8px;
+    }
+    #toolbar .title { font-size: 13px; }
+    #toolbar button {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
   }
 </style>
 </head>
@@ -125,11 +204,11 @@
 <main id="main">
   <div id="toolbar">
     <span class="title" id="current-title">未选择插件</span>
-    <button onclick="reloadPlugins()">刷新清单</button>
-    <button onclick="openInNewTab()">新标签打开</button>
+    <button onclick="reloadPlugins()">刷新</button>
+    <button onclick="openInNewTab()">新标签</button>
   </div>
   <div id="frame-wrap">
-    <div id="empty">从左侧选择一个插件</div>
+    <div id="empty">从上方或左侧选择一个插件</div>
     <iframe id="plugin-frame"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             referrerpolicy="no-referrer"></iframe>
@@ -137,16 +216,14 @@
 </main>
 
 <script>
-// ====== 配置区：已按 jeremyjia/Games Issue #1251 填好 ======
+// ====== 配置区 ======
 const OWNER = 'jeremyjia';
 const REPO  = 'Games';
 const ISSUE_NUMBER = 1251;
 
-// ====== 状态 ======
 let plugins = [];
 let activeId = null;
 
-// ====== 拉取 Issue 评论并解析 ======
 async function fetchPlugins() {
   const api = `https://api.github.com/repos/${OWNER}/${REPO}/issues/${ISSUE_NUMBER}/comments?per_page=100`;
   const res = await fetch(api, {
@@ -158,14 +235,12 @@ async function fetchPlugins() {
   const parsed = [];
   for (const c of comments) {
     const body = c.body || '';
-    // 提取 ```json ... ``` 代码块
     const m = body.match(/```json\s*([\s\S]*?)```/i);
-    const raw = m ? m[1] : body; // 没写代码块就尝试直接解析整条评论
+    const raw = m ? m[1] : body;
     try {
       const obj = JSON.parse(raw.trim());
       if (obj && obj.url && obj.name) parsed.push(obj);
     } catch (e) {
-      // 解析失败的评论静默跳过
       console.warn('跳过无法解析的评论', c.id);
     }
   }
@@ -178,7 +253,6 @@ async function reloadPlugins() {
     plugins = await fetchPlugins();
     renderList();
     setStatus(`已加载 ${plugins.length} 个插件`);
-    // 如果之前选中的插件还在，保持选中
     if (activeId && plugins.find(p => p.id === activeId)) {
       loadPlugin(activeId);
     }
@@ -221,7 +295,6 @@ function loadPlugin(id) {
 
   document.getElementById('current-title').textContent = p.name;
 
-  // 高亮
   document.querySelectorAll('.plugin-card').forEach(el => {
     el.classList.toggle('active', el.dataset.id === id);
   });
