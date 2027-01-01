@@ -16,7 +16,7 @@
   body {
     display: flex;
     flex-direction: row;   /* 桌面：左右 */
-    height: 100dvh;        /* 移动端动态视口高度，避免地址栏遮挡 */
+    height: 100dvh;        /* 移动端动态视口高度 */
   }
 
   /* ===== 侧栏（桌面）===== */
@@ -244,6 +244,10 @@ async function fetchPlugins() {
       console.warn('跳过无法解析的评论', c.id);
     }
   }
+
+  // 按 priority 降序排序；相同 priority 保持评论原始顺序（稳定排序）
+  parsed.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+
   return parsed;
 }
 
